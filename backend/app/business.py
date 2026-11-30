@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.services import referral
 from app.store import store
 
 # ============================================================================
@@ -107,10 +108,28 @@ def determine_care_level(auto: bool = False, elder_id: int | None = None,
 def schedule_home_visit_from_care_plan(care_plan_id: int,
                                        visit_date: str,
                                        visitor: str) -> dict[str, Any]:
-    """从照护计划生成上门探访任务。"""
+    """从照护计划生成上门探访任务。
+
+    转介计划在首次探访前必须先有明确的受理结果、且必需材料补齐；
+    不满足时返回 ``first_visit_blocked``，说明该项办理要等。
+    """
     cp = _find_by_id("care_plan", care_plan_id)
     if not cp:
         return {"ok": False, "message": "照护计划不存在"}
+
+    blockers = referral.first_visit_blockers(cp)
+    if blockers:
+        referral.record_first_visit_failure(cp, blockers)
+        return {
+            "ok": False,
+            "first_visit_blocked": True,
+            "message": "首次探访暂不能安排：" + "；".join(item["message"] for item in blockers),
+            "care_plan_id": care_plan_id,
+            "plan_no": cp.get("登记编号", ""),
+            "blockers": blockers,
+            "acceptance": cp.get("受理结果", referral.ACCEPT_PENDING),
+            "missing_materials": referral.missing_materials(care_plan_id),
+        }
 
     rows = store.rows("home_visit")
     new_id = max((int(row.get("id", 0)) for row in rows), default=0) + 1
@@ -129,8 +148,10 @@ def schedule_home_visit_from_care_plan(care_plan_id: int,
         "备注说明": f"来自照护计划 {care_plan_id}",
         "关联照护计划ID": care_plan_id,
         "关联照护等级": cp.get("照护等级", ""),
+        "关联老人ID": cp.get("关联老人ID"),
     }
     rows.append(visit)
+    referral.record_first_visit_scheduled(cp, new_id, visit_date, visitor)
     return {"ok": True, "message": f"已从照护计划安排探访", "visit_id": new_id, "entry": visit}
 
 

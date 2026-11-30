@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.seed import SEED_ROWS
+from app.seed import AUX_MODULES, SEED_ROWS
 
 
 class Store:
@@ -16,7 +16,8 @@ class Store:
         }
 
     def module_names(self) -> list[str]:
-        return sorted(self._tables)
+        """可登记业务模块；转介补件等辅助表不对外暴露为独立模块。"""
+        return sorted(name for name in self._tables if name not in AUX_MODULES)
 
     def rows(self, module: str) -> list[dict[str, Any]]:
         return self._tables.setdefault(module, [])

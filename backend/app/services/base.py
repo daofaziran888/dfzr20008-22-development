@@ -15,6 +15,10 @@ class BaseModuleService:
     ACTION_RULES: dict[str, str] = {}
     NEGATIVE_ACTIONS: list[str] = []
 
+    def scoped_rows(self, filters: dict[str, str] | None = None) -> list[dict[str, Any]]:
+        """本模块可检索的行；子类可按筛选条件收紧范围。"""
+        return list(store.rows(self.MODULE))
+
     def list_entries(
         self,
         *,
@@ -24,7 +28,7 @@ class BaseModuleService:
         page: int = 1,
         size: int = 20,
     ) -> tuple[list[dict[str, Any]], int]:
-        rows = list(store.rows(self.MODULE))
+        rows = self.scoped_rows(filters)
         for field, expected in (filters or {}).items():
             if field in self.LIST_FIELDS:
                 rows = [

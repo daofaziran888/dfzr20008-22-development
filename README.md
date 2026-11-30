@@ -69,6 +69,23 @@ npm run dev
 | 机构对接 | `agency_link` | 对接记录 | 对接机构、对接事项、经办人员 |
 | 经费使用 | `fund_use` | 支出记录 | 支出项目、金额、支出日期 |
 
+### 转介补件清单（辅助业务）
+
+机构转介的照护计划在材料不齐时不能开始首次探访。`referral_supplement` 是一份
+**只含本机构尚需补材料的照护计划**的清单，按收件期限升序排列，可由经办人检索、
+领取并交接纸件。它复用照护计划、机构对接的数据，不作为第 19 个可登记模块出现。
+
+- **筛选**：`GET /api/referral/supplements`（关键字、清单状态、机构）；`GET /api/referral/care-plans?material_status=待补件|已补齐` 按转介材料状态检索本机构计划。其他机构为同一位老人建立的计划不会混入。
+- **挂起规则**：`POST /api/referral/rescan` 重新扫描；已确认的材料不再计为待补，同一计划已有清单时不会重复挂起（`referral_material` / `referral_supplement`）。
+- **领取**：`POST /api/referral/supplements/{id}/claim?claimer=` 生成补件单号并快照当时缺哪些材料；同一计划不能重复领取。
+- **历史追溯**：`GET /api/referral/slips/{补件单号}` 补齐后仍可还原领取时缺口与当前生效渠道；`GET /api/referral/supplements/{id}/slip` 按清单取最近一次补件单。
+- **交回纸件**：`POST /api/referral/slips/{补件单号}/return?materials=甲,乙&operator=`，只能交回单上材料；未取得的保留为「部分交回」，可再补交。
+- **收件与生效**：`POST /api/referral/materials/receive?plan_id=&material_name=&channel=电子|纸件`。同一材料以最先确认的渠道为准：电子先到则纸件只作重复收件登记，反之亦然。
+- **受理**：材料补齐后仍需机构对接确认。`POST /api/referral/supplements/{id}/accept`、`/slips/{补件单号}/accept`、`/care-plans/{计划编号}/accept` 均可受理；未补齐时拒绝。
+- **首次探访前置**：`POST /api/business/schedule-home-visit` 对转介计划先校验「材料补齐 + 已受理」，未满足时返回 `first_visit_blocked` 与 `blockers`，并记录安排失败原因。`GET /api/referral/care-plans/{计划编号}/first-visit-check` 可单独核对。
+
+前端新增「转介补件清单」页面（`frontend/src/views/ReferralSupplementsView.vue`），可从照护计划页进入。
+
 ## 约定
 
 - 全部模块共享`frontend/src/views/WorkbenchView.vue|tsx`和一套资源路由。
